@@ -11,8 +11,9 @@ import type { Anchor, CommentStatus, PageComments } from '@shared/comments';
 import type { ConsentAnswer, ConsentRequest, SignIn } from '@shared/signins';
 import { signInStart, type SignInThrough } from '@shared/signin-through';
 import { siteOf } from '@shared/cookie-import';
+import { cleanValue, type ChatOption, type Effect } from '@shared/effects';
 import type { ConnectionInfo, Outcome } from '../../../preload/api';
-import type { CanvasContext, Group, ActionButton, ProjectsState, ActivityEntry, AgentAct, AgentWorkState, DialogState, Hatch, HatchView, InterfaceState, Note, SavedCanvas, SavedLink, Settings, Tab, TemplateId, ViewRequest, Workspace } from '@shared/types';
+import type { CanvasContext, Group, ActionButton, ProjectsState, ActivityEntry, AgentAct, AgentWorkState, DialogState, EffectValue, Hatch, HatchEffect, HatchView, InterfaceState, Note, SavedCanvas, SavedLink, Settings, Tab, TemplateId, ViewRequest, Workspace } from '@shared/types';
 import { savedCanvasFromTab, tabFromSavedCanvas } from '@shared/canvases';
 import { folderName, oneCanvasPerFolder } from '@shared/project-canvas';
 import { DEFAULT_SETTINGS } from '@shared/types';
@@ -141,6 +142,14 @@ export interface State {
   layoutNotice: string | null;
   /** Pages placed in view, unseen, for the moment of an agent's screenshot (src/shared/capture-stage.ts). */
   staged: Record<string, true>;
+  /** The effects library on this Mac. */
+  effects: Effect[];
+  /** The effect whose dials fill the Hatch tab, on the Hatch it tunes. */
+  mixer: { hatchId: string; effectId: string } | null;
+  /** Per Hatch, the custom properties its page reads, which tells the mixer which dials change the page. */
+  tokensRead: Record<string, string[]>;
+  /** An effect send on its way, by effect id. */
+  sending: string | null;
 }
 
 /** Where every Hatch and note sat, and the groups, before a layout edit. Undo puts them back and touches nothing else. */
@@ -213,6 +222,10 @@ let state: State = {
   staged: {},
   fullScreen: false,
   closed: [],
+  effects: [],
+  mixer: null,
+  tokensRead: {},
+  sending: null,
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -288,6 +301,7 @@ const booted = new Promise<void>((resolve) => (markBooted = resolve));
 export async function boot(): Promise<void> {
   const [workspace, links, savedCanvases, settings, activity, projects] = await Promise.all([window.hatch.loadWorkspace(), window.hatch.listLinks(), window.hatch.savedCanvases(), window.hatch.getSettings(), window.hatch.activity(), window.hatch.projects()]);
   void window.hatch.signIns().then((signIns) => set({ signIns }));
+  void window.hatch.listEffects().then((effects) => set({ effects }));
   void window.hatch.connection().then((connection) => set({ connection }));
   void window.hatch.isFullScreen().then((fullScreen) => set({ fullScreen }));
   reportedFit = '-';
@@ -343,6 +357,7 @@ export function listen(): () => void {
     window.hatch.on('projects:state', (projects) => set({ projects })),
     window.hatch.on('projects:log', ({ name, lines }) => set((s) => ({ projectLogs: { ...s.projectLogs, [name]: lines } }))),
     window.hatch.on('links:state', (links) => set({ links })),
+    window.hatch.on('effects:state', (effects) => set({ effects })),
     window.hatch.on('signins:state', (signIns) => set({ signIns })),
     window.hatch.on('connection:state', (connection) => set({ connection })),
     window.hatch.on('consent:state', ({ hatchId, request }) =>
@@ -558,6 +573,17 @@ function serve(method: string, params: unknown): unknown {
       if ('error' in result) throw new Error(result.error);
       return result.moved;
     }
+    case 'attachEffect': {
+      const { hatchId, effectId, values } = p as { hatchId: string; effectId: string; values?: Record<string, EffectValue> };
+      if (!findHatch(hatchId)) throw new Error('That Hatch has closed.');
+      actions.addEffect(hatchId, effectId, values ?? {});
+      return null;
+    }
+    case 'hatchEffects': {
+      const hatch = findHatch((p as { hatchId: string }).hatchId);
+      if (!hatch) throw new Error('That Hatch has closed.');
+      return { url: hatch.url, title: hatch.title, effects: hatch.effects ?? [] };
+    }
     case 'notes': {
       const tab = state.workspace.tabs.find((t) => t.id === (p as { tabId: string }).tabId);
       if (!tab) throw new Error('That canvas has closed.');
@@ -676,6 +702,11 @@ export const fitHatch = (tab: Tab): Hatch | null => tab.hatches.find((h) => h.te
 export const loadStateOf = (s: State, hatchId: string): LoadState => s.load[hatchId] ?? IDLE;
 /** The comment tool stays on through any number of comments until the user turns it off. A grab takes one click, so it never counts. */
 export const commenting = (s: State): boolean => s.picking !== null && s.pickPurpose === 'comment';
+/** A page plays no sound while its own mute or the mute on every page is on. */
+export const pageMuted = (s: State, hatch: Hatch): boolean => s.workspace.muteAll === true || hatch.muted === true;
+/** The Hatches, on any canvas, whose pages play sound the user can hear. */
+export const playingHatches = (s: State): { tab: Tab; hatch: Hatch }[] =>
+  s.workspace.muteAll ? [] : s.workspace.tabs.flatMap((tab) => tab.hatches.filter((h) => s.audible[h.id] && !h.muted).map((hatch) => ({ tab, hatch })));
 export const hatchLabel = (hatch: Hatch): string => hatch.title || labelForUrl(hatch.url);
 /** A tab is a canvas, so it carries the user's name for it, its folder's or its project's name, and never the title of one page. */
 export function tabLabel(s: State, tab: Tab): string {
@@ -815,6 +846,13 @@ export const actions = {
     if (list.length === 0) return;
     const at = list.findIndex((h) => h.id === tab.selectedHatchId);
     const next = list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length]!;
+    actions.goToHatch(next.id);
+  },
+  /** The Hatch menu in the top bar and the jumps: selects a Hatch and centres it at the current zoom, or swaps it in Fit to view. */
+  goToHatch(hatchId: string): void {
+    const tab = activeTab(state);
+    const next = tab.hatches.find((h) => h.id === hatchId);
+    if (!next) return;
     if (fitHatch(tab)) return actions.applyTemplate(next.id, 'fit');
     const { width, height } = state.viewport;
     editActiveTab((t) => ({ ...t, selectedHatchId: next.id, pan: { x: width / 2 - (next.x + next.width / 2) * t.zoom, y: height / 2 - (next.y + next.height / 2) * t.zoom } }));
@@ -1279,6 +1317,96 @@ export const actions = {
       return { workspace: { ...s.workspace, tabs: oneCanvasPerFolder([...tabs.slice(0, at), tab, ...tabs.slice(at)], holder), activeTabId: tab.id } };
     });
   },
+  /** Mutes every page on every canvas, or lets them play again. Each Hatch's own mute stays as it was. */
+  toggleMuteAll(): void {
+    set((s) => {
+      const { muteAll, ...rest } = s.workspace;
+      return { workspace: muteAll ? rest : { ...rest, muteAll: true } };
+    });
+  },
+  // ---- effects
+  /** Puts an effect on a Hatch, or sets some of its dials when it is already there. A later effect's dial wins over an earlier one's. */
+  addEffect(hatchId: string, effectId: string, values: Record<string, EffectValue> = {}): void {
+    editHatch(hatchId, (h) => {
+      const list = h.effects ?? [];
+      const known = list.find((e) => e.id === effectId);
+      const next: HatchEffect[] = known ? list.map((e) => (e.id === effectId ? { id: e.id, values: { ...e.values, ...values } } : e)) : [...list, { id: effectId, values }];
+      return { ...h, effects: next };
+    });
+  },
+  removeEffect(hatchId: string, effectId: string): void {
+    editHatch(hatchId, ({ effects, ...h }) => {
+      const left = (effects ?? []).filter((e) => e.id !== effectId);
+      return left.length ? { ...h, effects: left } : h;
+    });
+    if (state.mixer?.hatchId === hatchId && state.mixer.effectId === effectId) set({ mixer: null });
+  },
+  setEffectValue(hatchId: string, effectId: string, token: string, value: EffectValue): void {
+    const param = state.effects.find((e) => e.id === effectId)?.params.find((p) => p.token === token);
+    const clean = param ? cleanValue(param, value) : null;
+    if (clean === null) return;
+    editHatch(hatchId, (h) => ({ ...h, effects: (h.effects ?? []).map((e) => (e.id === effectId ? { id: e.id, values: { ...e.values, [token]: clean } } : e)) }));
+  },
+  /** A double-click on a dial puts it back where it started. */
+  resetEffectValue(hatchId: string, effectId: string, token: string): void {
+    editHatch(hatchId, (h) => ({
+      ...h,
+      effects: (h.effects ?? []).map((e) => {
+        if (e.id !== effectId) return e;
+        const { [token]: _gone, ...values } = e.values;
+        return { id: e.id, values };
+      }),
+    }));
+  },
+  openMixer(hatchId: string, effectId: string): void {
+    set((s) => ({ mixer: { hatchId, effectId }, panel: 'hatch', workspace: s.workspace.sidebarOpen ? s.workspace : { ...s.workspace, sidebarOpen: true } }));
+  },
+  closeMixer(): void {
+    set({ mixer: null });
+  },
+  /** The page's project dials from its tweaks.json join the library and the Hatch. */
+  async addProjectEffect(hatchId: string): Promise<void> {
+    const hatch = findHatch(hatchId);
+    const tab = state.workspace.tabs.find((t) => t.hatches.some((h) => h.id === hatchId));
+    if (!hatch) return;
+    const added = await window.hatch.addProjectEffect(hatch.url, tab?.folder ?? null);
+    if (!added.ok) return actions.toast(added.error);
+    actions.addEffect(hatchId, added.value);
+    actions.openMixer(hatchId, added.value);
+  },
+  /** Send is the user's alone: it settles the dials and delivers the values to the agent that made the effect. */
+  async sendEffect(hatchId: string, effectId: string): Promise<void> {
+    const hatch = findHatch(hatchId);
+    const applied = hatch?.effects?.find((e) => e.id === effectId);
+    if (!hatch || !applied || state.sending) return;
+    set({ sending: effectId });
+    try {
+      const sent = await window.hatch.sendEffect({ effectId, values: applied.values, page: { title: hatchLabel(hatch), url: hatch.url } });
+      if (!sent.ok) return actions.toast(sent.error);
+      // The values are the effect's settled ones now, so the Hatch keeps none of its own.
+      editHatch(hatchId, (h) => ({ ...h, effects: (h.effects ?? []).map((e) => (e.id === effectId ? { id: e.id, values: {} } : e)) }));
+      actions.toast(sent.value.via === 'inbox' ? `Sent to ${sent.value.to}.` : `${sent.value.to} receives these values with its next Hatch reply.`);
+    } finally {
+      set({ sending: null });
+    }
+  },
+  /** Connect Agent: the chat becomes the effect's owner and receives a note naming the effect, its page and its tokens. */
+  async connectEffect(hatchId: string, effectId: string, chat: ChatOption): Promise<boolean> {
+    const hatch = findHatch(hatchId);
+    if (!hatch) return false;
+    const connected = await window.hatch.connectEffect({ effectId, chat, page: { title: hatchLabel(hatch), url: hatch.url } });
+    if (!connected.ok) {
+      actions.toast(connected.error);
+      return false;
+    }
+    actions.toast(connected.value.via === 'inbox' ? `Connected ${connected.value.to}, which has a note about this effect.` : `Connected ${connected.value.to}. It hears about this effect with its next Hatch reply.`);
+    return true;
+  },
+  setTokensRead(hatchId: string, tokens: string[]): void {
+    if ((state.tokensRead[hatchId] ?? []).join() === tokens.join()) return;
+    set((s) => ({ tokensRead: { ...s.tokensRead, [hatchId]: tokens } }));
+  },
+
   /** A muted Hatch keeps its mute through navigations and restarts. */
   toggleMute(hatchId: string): void {
     editHatch(hatchId, ({ muted, ...rest }) => (muted ? rest : { ...rest, muted: true }));

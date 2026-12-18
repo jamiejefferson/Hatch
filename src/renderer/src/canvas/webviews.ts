@@ -39,4 +39,6 @@ export const pages = {
     withPage(hatchId, (p) => p.sendInputEvent({ type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: -deltaX, deltaY: -deltaY, canScroll: true, hasPreciseScrollingDeltas: true })),
   // Chromium keeps the mute on the page's webContents across navigations, so HatchPage sets it once the page attaches and again when it changes.
   setMuted: (hatchId: string, muted: boolean): void => withPage(hatchId, (p) => p.setAudioMuted(muted)),
+  /** The custom properties a Hatch's effects write. The page sets them on its root; dom-ready sends them again after each load. */
+  setEffects: (hatchId: string, vars: Record<string, string>): void => withPage(hatchId, (p) => p.send('hatch:effects', vars)),
 };

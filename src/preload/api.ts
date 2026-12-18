@@ -3,13 +3,14 @@ import type { BrowserProfile, ImportOutcome } from '@shared/cookie-import';
 import type { SignInThrough } from '@shared/signin-through';
 import type { FeedbackDetails, FeedbackInput } from '@shared/feedback';
 import type { ConsentAnswer, ConsentRequest, SignIn } from '@shared/signins';
-import type { ActivityEntry, AgentAct, AgentWorkState, DialogState, Project, ProjectsState, ProjectState, SavedCanvas, SavedLink, Settings, Workspace } from '@shared/types';
+import type { ChatOption, Effect } from '@shared/effects';
+import type { ActivityEntry, AgentAct, AgentWorkState, DialogState, EffectValue, Project, ProjectsState, ProjectState, SavedCanvas, SavedLink, Settings, Workspace } from '@shared/types';
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type MenuCommand =
   | 'new-hatch' | 'new-tab' | 'close-hatch' | 'duplicate-hatch' | 'close-tab' | 'reload-hatch' | 'back' | 'forward'
-  | 'zoom-in' | 'zoom-out' | 'zoom-actual' | 'toggle-left' | 'toggle-sidebar' | 'previous-hatch' | 'next-hatch' | 'inspect-hatch' | 'deselect' | 'toggle-view' | 'toggle-fit' | 'undo' | 'redo' | 'select-all' | 'group' | 'show-guide' | 'send-feedback' | 'reopen-closed';
+  | 'zoom-in' | 'zoom-out' | 'zoom-actual' | 'toggle-left' | 'toggle-sidebar' | 'previous-hatch' | 'next-hatch' | 'inspect-hatch' | 'deselect' | 'toggle-view' | 'toggle-fit' | 'undo' | 'redo' | 'select-all' | 'group' | 'show-guide' | 'send-feedback' | 'reopen-closed' | 'mute-all';
 
 /** Messages the main process pushes to the interface. */
 export interface Pushes {
@@ -38,6 +39,8 @@ export interface Pushes {
   'projects:state': ProjectsState;
   'projects:log': { name: string; lines: string[] };
   'links:state': SavedLink[];
+  /** The effects library on this Mac changed. */
+  'effects:state': Effect[];
   /** The path of a comment file that changed, through Hatch or under it. */
   'comments:changed': string;
   'signins:state': SignIn[];
@@ -72,6 +75,17 @@ export interface HatchApi {
   saveWorkspace(workspace: Workspace): Promise<void>;
   /** Google's suggestions for what the user typed in the New Hatch box, or none when the service does not answer. */
   suggest(text: string): Promise<string[]>;
+  listEffects(): Promise<Effect[]>;
+  /** Settles an effect's values in the library and delivers them to the agent that made it. */
+  sendEffect(send: { effectId: string; values: Record<string, EffectValue>; page: { title: string; url: string } }): Promise<Outcome<{ via: 'inbox' | 'next-reply'; to: string }>>;
+  /** Every IDEalize chat, through Hatch's own key, which IDEalize hands the Hatch command it starts. */
+  listChats(): Promise<Outcome<ChatOption[]>>;
+  /** Makes the chat the effect's owner and sends it a note that names the effect, its page and its tokens. */
+  connectEffect(connect: { effectId: string; chat: ChatOption; page: { title: string; url: string } }): Promise<Outcome<{ via: 'inbox' | 'next-reply'; to: string }>>;
+  /** The page's project dials from its tweaks.json, or null when it has none. */
+  projectEffect(url: string, folder: string | null): Promise<Effect | null>;
+  /** Puts the page's project dials in the library, and answers their effect's id. */
+  addProjectEffect(url: string, folder: string | null): Promise<Outcome<string>>;
   listLinks(): Promise<SavedLink[]>;
   addLink(link: { name: string; url: string; folder?: string }): Promise<SavedLink[]>;
   removeLink(id: string): Promise<SavedLink[]>;

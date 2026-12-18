@@ -1,4 +1,4 @@
-// A click on a Hatch's title turns it into the page's link, on the canvas and in Fit to view.
+// A click on a Hatch's title turns it into the page's link on the canvas, and the Hatch menu does the same in Fit to view.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -44,9 +44,10 @@ test('a click on the title edits the link, Enter goes there and Esc puts the tit
     await win.waitForTimeout(700);
     expect(hatches(home)[0]!.y).toBeGreaterThan(before.y);
 
-    // In Fit to view the title in the top strip does the same.
+    // In Fit to view the Hatch menu in the top strip turns the name into the link.
     await win.getByTestId('fit-toggle').click();
-    await win.getByTestId(`title-${id}`).click();
+    await win.getByTestId('hatch-picker').click();
+    await win.getByTestId('hatch-menu-link').click();
     await expect(win.getByTestId(`title-link-${id}`)).toBeFocused();
     await win.keyboard.type(`${site.url}/index.html`);
     await win.keyboard.press('Enter');

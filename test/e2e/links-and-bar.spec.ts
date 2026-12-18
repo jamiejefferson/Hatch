@@ -136,7 +136,7 @@ test('a pop-up is blocked on the canvas with a way into Fit to view, and opens t
     expect((await inPages<string>(app, 'location.pathname'))[0]).toBe('/popup-login.html');
 
     await win.getByTestId('popup-fit').click();
-    await expect(win.locator('.top-strip .fit-bar')).toBeVisible();
+    await expect(win.getByTestId('leave-fit')).toBeVisible();
     await expect(win.getByTestId('popup-blocked')).toHaveCount(0);
     await press();
     // The provider window answers its opener and closes, which only a real pop-up can do.

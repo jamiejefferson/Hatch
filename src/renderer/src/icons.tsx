@@ -42,6 +42,8 @@ export const SaveLinkIcon = make('M4 2.5h8v11l-4-3-4 3z');
 export const MoreIcon = make('', <><circle cx="3.5" cy="8" r="0.6" /><circle cx="8" cy="8" r="0.6" /><circle cx="12.5" cy="8" r="0.6" /></>);
 export const FolderIcon = make('M2 4.5V12.5h12V5.5H8L6.5 3.5H2z');
 export const ChevronIcon = make('M6 3l5 5-5 5');
+export const ChevronDownIcon = make('M4 6l4 4 4-4');
+export const LockIcon = make('M5 7V5a3 3 0 0 1 6 0v2M3.5 7h9v6h-9z');
 export const SoundIcon = make('M2.5 6h2.5l3.5-3v10L5 10H2.5zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9');
 export const MutedIcon = make('M2.5 6h2.5l3.5-3v10L5 10H2.5zM11 6l3.5 4M14.5 6L11 10');
 export const PinIcon = make('M5.5 2.5h5l-1 1.5v2.5l2 2.5h-7l2-2.5V4zM8 9v4.5');

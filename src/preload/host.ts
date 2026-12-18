@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { HatchApi, Pushes } from './api';
 
-const PUSHES: (keyof Pushes)[] = ['command', 'activity:event', 'agents:work', 'agent:act', 'page:changed', 'window:blur', 'window:fullscreen', 'window:swipe', 'pointer:edge', 'page:escape', 'page:audible', 'popup:blocked', 'dialog:state', 'projects:state', 'projects:log', 'links:state', 'comments:changed', 'signins:state', 'consent:state', 'connection:state', 'signin:through', 'signin:arrived', 'toast'];
+const PUSHES: (keyof Pushes)[] = ['command', 'activity:event', 'agents:work', 'agent:act', 'page:changed', 'window:blur', 'window:fullscreen', 'window:swipe', 'pointer:edge', 'page:escape', 'page:audible', 'popup:blocked', 'dialog:state', 'projects:state', 'projects:log', 'links:state', 'effects:state', 'comments:changed', 'signins:state', 'consent:state', 'connection:state', 'signin:through', 'signin:arrived', 'toast'];
 
 const api: HatchApi = {
   intro: process.env.HATCH_INTRO === '1' || !process.env.HATCH_HIDDEN,
@@ -9,6 +9,12 @@ const api: HatchApi = {
   loadWorkspace: () => ipcRenderer.invoke('workspace:load'),
   saveWorkspace: (workspace) => ipcRenderer.invoke('workspace:save', workspace),
   suggest: (text) => ipcRenderer.invoke('search:suggest', text),
+  listEffects: () => ipcRenderer.invoke('effects:list'),
+  sendEffect: (send) => ipcRenderer.invoke('effects:send', send),
+  listChats: () => ipcRenderer.invoke('effects:chats'),
+  connectEffect: (connect) => ipcRenderer.invoke('effects:connect', connect),
+  projectEffect: (url, folder) => ipcRenderer.invoke('effects:project', url, folder),
+  addProjectEffect: (url, folder) => ipcRenderer.invoke('effects:add-project', url, folder),
   listLinks: () => ipcRenderer.invoke('links:list'),
   addLink: (link) => ipcRenderer.invoke('links:add', link),
   removeLink: (id) => ipcRenderer.invoke('links:remove', id),

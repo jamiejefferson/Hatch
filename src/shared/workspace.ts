@@ -1,4 +1,5 @@
 // Builds, repairs and edits the workspace. Pure functions, so the main process and the renderer share them.
+import { repairHatchEffects } from './effects';
 import { cleanPath, oneCanvasPerFolder } from './project-canvas';
 import { clampZoom } from './geometry';
 import { repairRecent } from './recent';
@@ -28,7 +29,7 @@ export function repairWorkspace(raw: unknown): Workspace {
   const source = raw as Record<string, unknown>;
   const tabs = oneCanvasPerFolder((Array.isArray(source.tabs) ? source.tabs : []).map(repairTab).filter((t): t is Tab => t !== null));
   const recent = repairRecent(source.recent);
-  const kept = recent.length ? { recent } : {};
+  const kept = { ...(recent.length ? { recent } : {}), ...(source.muteAll === true ? { muteAll: true as const } : {}) };
   if (tabs.length === 0) return { ...emptyWorkspace(), ...kept };
   const activeTabId = tabs.some((t) => t.id === source.activeTabId) ? (source.activeTabId as string) : tabs[0]!.id;
   return { version: 1, tabs, activeTabId, sidebarOpen: source.sidebarOpen !== false, leftOpen: source.leftOpen !== false, ...kept };
@@ -111,6 +112,7 @@ export function repairHatch(raw: unknown): Hatch | null {
   const source = raw as Record<string, unknown>;
   if (typeof source.url !== 'string' || !source.url) return null;
   const template = TEMPLATE_IDS.includes(source.template as TemplateId) ? (source.template as TemplateId) : 'custom';
+  const effects = repairHatchEffects(source.effects);
   return {
     id: str(source.id, newId('hatch')),
     url: source.url,
@@ -123,5 +125,6 @@ export function repairHatch(raw: unknown): Hatch | null {
     view: source.view === 'agent' ? 'agent' : 'page',
     ...(source.muted === true ? { muted: true } : null),
     ...(typeof source.action === 'string' && source.action ? { action: source.action } : null),
+    ...(effects.length ? { effects } : null),
   };
 }

@@ -29,7 +29,7 @@ test('the left column, the toolbar and the sidebar tabs each do one job', async 
 
     // The selected Hatch's title row holds Fit to view and close, and the strip takes them over in Fit to view.
     await win.getByTestId('fit-toggle').click();
-    await expect(win.locator('.top-strip .fit-bar')).toBeVisible();
+    await expect(win.getByTestId('leave-fit')).toBeVisible();
     await expect(win.getByTestId('zoom-level')).toHaveText('Fit');
     await win.getByTestId('leave-fit').click();
     await expect(win.getByTestId('zoom-level')).toHaveText(/%$/);
@@ -79,37 +79,62 @@ test('the left column, the toolbar and the sidebar tabs each do one job', async 
   }
 });
 
-test('back and forward act on the selected page, and « and » step through the Hatches', async () => {
+test('back and forward act on the selected page, and the Hatch menu and its shortcuts move between the Hatches', async () => {
   const site = await serveSite();
   const { app, win } = await launch(freshHome());
   try {
     await openHatch(win, `${site.url}/index.html`);
-    await openHatch(win, `${site.url}/index.html`);
-    await openHatch(win, `${site.url}/index.html`);
+    await openHatch(win, `${site.url}/docs.html`);
+    await openHatch(win, `${site.url}/contact.html`);
     await expect(win.getByTestId('hatch-list').locator('li')).toHaveCount(3);
-    const count = win.getByTestId('strip-count');
-    await expect(count).toHaveText('Hatch 3 of 3');
+    const picker = win.getByTestId('hatch-picker');
+    const name = win.getByTestId('hatch-picker-name');
+    const rows = win.getByTestId('hatch-list').locator('li');
+    await expect(picker).toHaveAttribute('aria-label', /Hatch 3 of 3\./);
+    await expect(name).toHaveText(/Contact/);
 
-    // » wraps from the last Hatch to the first, and « wraps back.
-    await win.getByTestId('hatch-next').click();
-    await expect(count).toHaveText('Hatch 1 of 3');
-    await win.getByTestId('hatch-previous').click();
-    await expect(count).toHaveText('Hatch 3 of 3');
-    await win.getByTestId('hatch-previous').click();
-    await expect(count).toHaveText('Hatch 2 of 3');
+    // The menu lists the canvas's Hatches with the selected one ticked, and a pick selects another.
+    await picker.click();
+    const menu = win.getByTestId('hatch-menu');
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
+    await expect(menu.getByRole('menuitemradio', { checked: true })).toHaveText(/Contact/);
+    await menu.getByRole('menuitemradio').first().click();
+    await expect(menu).toHaveCount(0);
+    await expect(picker).toHaveAttribute('aria-label', /Hatch 1 of 3\./);
+    await expect(rows.nth(0)).toHaveClass(/current/);
 
-    // With nothing selected the count reads the total, and » starts at the first.
+    // Esc shuts the menu and leaves the selection alone.
+    await picker.click();
     await win.keyboard.press('Escape');
-    await expect(count).toHaveText('3 Hatches');
-    await win.getByTestId('hatch-next').click();
-    await expect(count).toHaveText('Hatch 1 of 3');
+    await expect(menu).toHaveCount(0);
+    await expect(picker).toHaveAttribute('aria-label', /Hatch 1 of 3\./);
 
-    // In Fit to view the jump swaps the Hatch that fills the window.
-    await win.getByTestId('fit-toggle').click();
+    // The shortcuts step through the Hatches and wrap at the ends.
+    const step = (label: string) => app.evaluate(({ Menu }, name) => Menu.getApplicationMenu()!.items.flatMap((m) => m.submenu?.items ?? []).find((i) => i.label === name)!.click(), label);
+    await step('Previous Hatch');
+    await expect(picker).toHaveAttribute('aria-label', /Hatch 3 of 3\./);
+    await step('Next Hatch');
+    await expect(picker).toHaveAttribute('aria-label', /Hatch 1 of 3\./);
+
+    // With nothing selected the name reads the total.
+    await win.keyboard.press('Escape');
+    await expect(name).toHaveText('3 Hatches');
+
+    // In Fit to view a pick swaps the Hatch that fills the window.
+    await rows.nth(0).getByRole('button').first().click();
+    await win.getByTestId('strip-fit').click();
     await expect(win.getByTestId('zoom-level')).toHaveText('Fit');
-    await win.getByTestId('hatch-next').click();
+    await picker.click();
+    await menu.getByRole('menuitemradio').nth(1).click();
     await expect(win.getByTestId('zoom-level')).toHaveText('Fit');
-    await expect(win.locator('[data-testid="hatch-list"] li').nth(1)).toHaveClass(/current/);
+    await expect(rows.nth(1)).toHaveClass(/current/);
+
+    // The menu turns the name into the page's link.
+    await picker.click();
+    await win.getByTestId('hatch-menu-link').click();
+    await expect(win.locator('.top-strip input[aria-label="Link"]')).toBeFocused();
+    await win.keyboard.press('Escape');
+    await expect(picker).toBeVisible();
 
     // Back and forward follow the selected Hatch's history and wait while it has none.
     await win.getByTestId('leave-fit').click();

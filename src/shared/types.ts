@@ -20,6 +20,17 @@ export interface Hatch {
   muted?: boolean;
   /** The action button that opened this Hatch. A second press of the button returns to it. */
   action?: string;
+  /** The effects on this page, in the order they apply, each with the values the user set. A later effect's dial wins. */
+  effects?: HatchEffect[];
+}
+
+/** A dial's value: a number for a range, a #rrggbb colour or an option for a select, true or false for a toggle. */
+export type EffectValue = number | string | boolean;
+
+/** An effect from the library applied to one Hatch, with the values the user moved its dials to. */
+export interface HatchEffect {
+  id: string;
+  values: Record<string, EffectValue>;
 }
 
 export type HatchView = 'page' | 'agent';
@@ -88,6 +99,8 @@ export interface Workspace {
   leftOpen?: boolean;
   /** The pages the user's Hatches showed lately, newest first, which New Hatch offers. An older workspace lacks it. */
   recent?: RecentPage[];
+  /** The user muted every page at once. Absent means each Hatch follows its own mute. */
+  muteAll?: boolean;
 }
 
 /** A page a Hatch showed. */

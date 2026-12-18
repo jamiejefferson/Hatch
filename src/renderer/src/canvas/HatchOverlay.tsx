@@ -48,14 +48,20 @@ function noticeBox(screen: Rect, canvasWidth: number): { left: number; top: numb
   return { left, top: Math.max(screen.y, 8) + 12, width };
 }
 
-/** A speaker beside a Hatch's title while its page plays sound, and while it is muted. A press mutes the Hatch or lets it play again. */
-export function SoundButton({ hatch }: { hatch: Hatch }) {
+/**
+ * A speaker beside a Hatch's title while its page plays sound, and while it is muted. A press mutes the Hatch or lets it play again.
+ * While every page is muted, the speaker shows muted and a press lets every page play again.
+ */
+export function SoundButton({ hatch, size = 14, testId = `sound-${hatch.id}` }: { hatch: Hatch; size?: number; testId?: string }) {
   const audible = useStore((s) => s.audible[hatch.id] === true);
+  const all = useStore((s) => s.workspace.muteAll === true);
   if (!audible && !hatch.muted) return null;
-  const label = hatch.muted ? 'Let this Hatch play sound' : 'Mute this Hatch';
+  const muted = all || hatch.muted === true;
+  const label = all && !hatch.muted ? 'Let every page play sound' : hatch.muted ? 'Let this Hatch play sound' : 'Mute this Hatch';
+  const detail = all && !hatch.muted ? 'Every page is muted. The speaker in the top bar mutes them all and lets them play again.' : undefined;
   return (
-    <button className={`round small quiet sound${hatch.muted ? ' muted' : ''}`} aria-label={label} title={label} aria-pressed={hatch.muted === true} onClick={(e) => { e.stopPropagation(); actions.toggleMute(hatch.id); }} data-testid={`sound-${hatch.id}`}>
-      {hatch.muted ? <MutedIcon size={14} /> : <SoundIcon size={14} />}
+    <button className={`round small quiet sound${muted ? ' muted' : ''}`} aria-label={label} title={label} data-detail={detail} aria-pressed={muted} onClick={(e) => { e.stopPropagation(); if (all && !hatch.muted) actions.toggleMuteAll(); else actions.toggleMute(hatch.id); }} data-testid={testId}>
+      {muted ? <MutedIcon size={size} /> : <SoundIcon size={size} />}
     </button>
   );
 }

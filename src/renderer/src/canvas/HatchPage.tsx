@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { Stage } from '@shared/capture-stage';
 import type { Rect } from '@shared/geometry';
 import type { Hatch } from '@shared/types';
-import { actions } from '../state/store';
+import { cssVarsFor } from '@shared/effects';
+import { actions, pageMuted, useStore } from '../state/store';
 import { claimKeyboard } from './keyboard';
 import { markReady, pages, registerWebview } from './webviews';
 
@@ -21,8 +22,13 @@ export function HatchPage({ hatch, rect, hidden, stage }: Props) {
   // React must never write src again: a second write reloads the page.
   const firstUrl = useRef(hatch.url).current;
   const id = hatch.id;
-  const muted = useRef(hatch.muted === true);
-  muted.current = hatch.muted === true;
+  const silent = useStore((s) => pageMuted(s, hatch));
+  const muted = useRef(silent);
+  muted.current = silent;
+  // The custom properties this Hatch's effects write, as text, so an unrelated change to the workspace sends nothing.
+  const vars = useStore((s) => JSON.stringify(cssVarsFor(hatch.effects, s.effects)));
+  const varsNow = useRef(vars);
+  varsNow.current = vars;
 
   useEffect(() => {
     const page = ref.current;
@@ -44,6 +50,8 @@ export function HatchPage({ hatch, rect, hidden, stage }: Props) {
         markReady(id);
         window.hatch.bindHatch(id, page.getWebContentsId());
         if (muted.current) page.setAudioMuted(true);
+        // A navigation starts a fresh document, so the effects go in again.
+        if (varsNow.current !== '{}') page.send('hatch:effects', JSON.parse(varsNow.current));
         navState();
       }),
       on('did-start-loading', () => actions.setLoad(id, { loading: true })),
@@ -68,6 +76,7 @@ export function HatchPage({ hatch, rect, hidden, stage }: Props) {
       on<Event & { channel: string; args: unknown[] }>('ipc-message', (e) => {
         if (e.channel === 'hatch:pointer') claimKeyboard(page);
         if (e.channel === 'hatch:swipe') actions.swipePage(id, e.args[0] === 'back' ? 'back' : 'forward');
+        if (e.channel === 'hatch:tokens' && Array.isArray(e.args[0])) actions.setTokensRead(id, (e.args[0] as unknown[]).filter((t): t is string => typeof t === 'string'));
       }),
       on<Event & { title: string }>('page-title-updated', (e) => actions.pageChanged(id, { title: e.title })),
       on<Fail>('did-fail-load', (e) => {
@@ -82,7 +91,8 @@ export function HatchPage({ hatch, rect, hidden, stage }: Props) {
     };
   }, [id]);
 
-  useEffect(() => pages.setMuted(id, hatch.muted === true), [id, hatch.muted]);
+  useEffect(() => pages.setMuted(id, silent), [id, silent]);
+  useEffect(() => pages.setEffects(id, JSON.parse(vars) as Record<string, string>), [id, vars]);
 
   return (
     <webview

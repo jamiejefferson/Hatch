@@ -95,14 +95,22 @@ svg { flex-shrink: 0; display: block; }
 .strip-space { flex: 1; min-width: 12px; }
 .strip-title { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 4px; }
 .strip-title strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
-.strip-count { color: var(--ink-2); font-weight: 300; white-space: nowrap; }
 .strip-nav { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 0 4px; }
 .strip-rule { width: 1px; height: 16px; margin: 0 2px; background: var(--line-strong); }
 /* Page history and the Hatch jumps sit in pale circles, so they read as buttons against the strip. */
 .round.nav { --bg: var(--line); --edge: var(--line); background: var(--fill); border-color: var(--fill); color: var(--ink); }
 .round.nav:disabled { color: var(--ink-3); opacity: 0.6; }
-.fit-bar { display: flex; align-items: center; gap: 4px; min-width: 0; padding-left: 10px; border-left: 1px solid var(--line); -webkit-app-region: no-drag; }
-.fit-bar .hatch-title { max-width: 360px; color: var(--ink-2); }
+.strip-sep { color: var(--ink-3); font-weight: 300; }
+.hatch-picker { display: flex; align-items: center; gap: 6px; height: 32px; min-width: 0; max-width: 360px; padding: 0 10px 0 12px; border: 1px solid var(--fill); border-radius: var(--pill); background: var(--fill); color: var(--ink); -webkit-app-region: no-drag; }
+.hatch-picker span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hatch-picker svg { flex-shrink: 0; color: var(--ink-2); }
+.hatch-picker:hover:not(:disabled), .hatch-picker[aria-expanded='true'] { border-color: var(--line-strong); }
+.hatch-picker:disabled { color: var(--ink-3); cursor: default; }
+.strip-title .title-address { width: 360px; flex: none; }
+.hatch-menu { min-width: 280px; max-width: 420px; max-height: 60vh; overflow-y: auto; }
+.hatch-menu .hatch-menu-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hatch-menu button[aria-checked='true'] { font-weight: 600; }
+.menu-hint { margin: 0; padding: 6px 10px 2px; font-size: 12px; color: var(--ink-2); }
 
 /* ---- the two columns' tabs ---- */
 .column-tabs { display: flex; align-items: center; gap: 4px; flex-shrink: 0; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); }
@@ -132,6 +140,9 @@ svg { flex-shrink: 0; display: block; }
 .row-icon { display: grid; place-items: center; width: 16px; flex-shrink: 0; color: var(--ink-2); }
 .row-list li.current .row-icon { color: var(--ink); }
 .row-main { flex: 1; min-width: 0; height: 100%; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-playing { display: grid; place-items: center; flex-shrink: 0; color: var(--ink-2); }
+.row-sound { display: contents; }
+.row-sound .round.small { width: 20px; height: 20px; }
 .row-count { flex-shrink: 0; min-width: 20px; text-align: right; font-size: 12px; font-weight: 300; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* The close button keeps its place while hidden, so the controls beside it never move under the pointer. */
 .row-close, .row-action { display: none; place-items: center; width: 20px; height: 20px; flex-shrink: 0; border-radius: var(--pill); color: var(--ink-2); }
@@ -257,10 +268,8 @@ svg { flex-shrink: 0; display: block; }
 .hatch-label.selected { font-weight: 600; }
 .hatch-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hatch-title:hover { text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
-.fit-bar .hatch-title { cursor: text; }
 /* A click on a title turns it into the page's link, in the same place and at the same height. */
 .title-address { position: relative; flex: 1; min-width: 0; display: flex; }
-.fit-bar .title-address { width: 360px; flex: none; }
 .title-address input {
   flex: 1; min-width: 0; height: 24px; padding: 0 10px; font-size: 12px;
   border: 1px solid var(--ink-2); border-radius: var(--pill); background: var(--surface); color: var(--ink);
@@ -745,3 +754,69 @@ h2 .count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0
 .layout-notice kbd { font: 600 12px var(--sans); color: var(--accent); }
 /* With room on the right, the prompt opens beside the bar, so the selected pages stay in sight. */
 .prompt-popover.beside { left: calc(100% + 16px); right: auto; bottom: 0; }
+
+/* ---- Effects: the list in the Hatch tab and the mixer that takes the tab's place (fx3 05b) */
+.effect-rows { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.effect-row { display: flex; align-items: center; gap: 4px; }
+.effect-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; text-align: left; color: var(--ink-2); }
+.effect-open:hover { background: var(--fill); color: var(--ink); }
+.effect-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.effect-name { display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.effect-agent { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.changed-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--accent-deep); }
+.add-effect { display: flex; align-items: center; gap: 6px; }
+.effect-menu { display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.1); }
+.effect-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.effect-menu button:hover, .effect-menu button:focus-visible { background: var(--fill); outline: none; }
+.effect-menu .hint { padding: 6px 8px; }
+
+.mixer { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; margin: -16px; }
+.mixer-head { display: flex; align-items: center; gap: 6px; padding: 16px 16px 0 10px; }
+.mixer-head .panel-title { font-size: 16px; }
+.mixer-sub { margin: 0; padding: 0 16px 8px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mixer-groups { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+.mixer-group { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.mixer-fold { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: left; }
+.mixer-fold:hover { color: var(--ink); }
+.dial { display: flex; flex-direction: column; gap: 6px; }
+.dial-row, .dial-colour, .dial-select { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.dial-toggle { width: 100%; }
+.dial-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dial-label.unread { color: var(--ink-2); }
+.dial-unread { font-size: 11px; color: var(--ink-3); }
+.dial-value { font-size: 12px; color: var(--ink-2); }
+.dial-range input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+.dial-range input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--fill, 50%), var(--line) var(--fill, 50%)); }
+.dial-range input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--surface); }
+.dial-range input[type='range']:focus-visible { outline: none; }
+.dial-range input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent-soft); }
+.dial-colour input[type='color'] { width: 20px; height: 20px; flex-shrink: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+.dial-colour input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.dial-colour input[type='color']::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.dial-select select { max-width: 50%; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
+.mixer-foot { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.agent-line { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.agent-line.none { color: var(--ink-2); line-height: 18px; }
+.agent-badge { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; }
+.agent-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-state { display: flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.agent-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #2e8b57; }
+.button.wide { width: 100%; }
+
+/* ---- Connect Agent, in the mixer's foot: an @-field that lists IDEalize's chats, and a dark pill ---- */
+.agent-badge.none { background: var(--fill); color: var(--ink-2); }
+.agent-line .text-button { margin-left: 4px; font-size: 12px; }
+.connect-agent { display: flex; flex-direction: column; gap: 8px; }
+.connect-agent > .text-button { align-self: flex-start; font-size: 12px; }
+.connect-agent .hint { font-size: 12px; }
+.connect-row { position: relative; display: flex; align-items: center; gap: 8px; }
+.connect-field { flex: 1; min-width: 0; }
+.connect-field input { width: 100%; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+.connect-field input:focus { outline: none; border-color: var(--ink); }
+.connect-options { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 5; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); max-height: 240px; overflow-y: auto; }
+.connect-options li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: calc(var(--r) - 2px); font-size: 12px; }
+.connect-options li.active, .connect-options li:hover { background: var(--fill); }
+.option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.option-project { margin-left: auto; flex-shrink: 0; color: var(--ink-3); white-space: nowrap; }
+.button.dark { height: 30px; padding: 0 16px; border-radius: var(--pill); background: var(--ink); border-color: var(--ink); color: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.button.dark:disabled { background: var(--fill); border-color: var(--fill); color: var(--ink-3); }

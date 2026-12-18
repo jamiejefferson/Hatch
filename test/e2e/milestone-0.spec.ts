@@ -105,19 +105,19 @@ test('Fit to view fills the canvas area, and leaving it restores the size', asyn
   const canvas = (await win.getByTestId('canvas').boundingBox())!;
   // The control bar moves into the tab, so the page takes the whole canvas area.
   await expect.poll(async () => (await sizes())[0]).toMatchObject({ w: Math.round(canvas.width), h: Math.round(canvas.height), id: before.id });
-  await expect(win.locator('.top-strip .fit-bar')).toBeVisible();
+  await expect(win.getByTestId('leave-fit')).toBeVisible();
 
   // Fit to view is a toggle: the same control releases the Hatch to its size on the canvas.
   await win.getByTestId('leave-fit').click();
   await expect.poll(async () => (await sizes())[0]).toMatchObject({ w: 960, h: 752, id: before.id });
-  await expect(win.locator('.top-strip .fit-bar')).toBeHidden();
+  await expect(win.getByTestId('leave-fit')).toBeHidden();
 });
 
 test('a double tap on an unselected Hatch fits it to the view, and Esc returns to the canvas', async () => {
   const shield = win.locator('[data-testid^="shield-"]');
   const box = (await shield.boundingBox())!;
   await win.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(win.locator('.top-strip .fit-bar')).toBeVisible();
+  await expect(win.getByTestId('leave-fit')).toBeVisible();
 
   // Esc from inside the page reaches Hatch as well as the page. Playwright's keyboard never reaches a page, so the key goes to the page through Electron.
   await app.evaluate(({ webContents }) => {
@@ -126,7 +126,7 @@ test('a double tap on an unselected Hatch fits it to the view, and Esc returns t
     page.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     page.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   });
-  await expect(win.locator('.top-strip .fit-bar')).toBeHidden();
+  await expect(win.getByTestId('leave-fit')).toBeHidden();
   await expect(win.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'false');
 
   await win.locator('[data-testid^="bar-close-"]').click();

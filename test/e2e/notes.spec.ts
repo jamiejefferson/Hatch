@@ -85,7 +85,7 @@ test('the user writes a note on the canvas, an agent adds one, both list in Comm
     await expect(win.getByTestId('add-note')).toBeDisabled();
     await expect(win.getByTestId('notes-hidden')).toBeVisible();
     await win.getByTestId('note-row').first().click();
-    await expect(win.locator('.top-strip .fit-bar')).toHaveCount(0);
+    await expect(win.getByTestId('leave-fit')).toHaveCount(0);
     await expect(win.locator('.note.selected')).toHaveCount(1);
 
     // The user may delete any note, the agent's too.

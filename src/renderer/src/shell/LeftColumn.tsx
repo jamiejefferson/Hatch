@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ChevronIcon, CloseIcon, DuplicateIcon, HatchIcon, PinIcon, PlusIcon, FolderIcon, MoreIcon, ShowAllIcon } from '../icons';
+import { ChevronIcon, CloseIcon, DuplicateIcon, HatchIcon, PinIcon, PlusIcon, FolderIcon, MoreIcon, ShowAllIcon, SoundIcon } from '../icons';
+import { SoundButton } from '../canvas/HatchOverlay';
 import { LinksPanel } from '../panels/LinksPanel';
 import { ProjectsPanel } from '../panels/ProjectsPanel';
-import { actions, activeTab, hatchLabel, tabLabel, useStore, type LeftPanel } from '../state/store';
+import { actions, activeTab, hatchLabel, playingHatches, tabLabel, useStore, type LeftPanel } from '../state/store';
 import type { Tab } from '@shared/types';
 
 const TABS: { id: LeftPanel; label: string }[] = [
@@ -98,6 +99,8 @@ function CanvasList({ current }: { current: string }) {
   const tabs = useStore((s) => s.workspace.tabs);
   const labels = useStore((s) => s.workspace.tabs.map((t) => tabLabel(s, t)).join('\n')).split('\n');
   const working = useStore((s) => s.work.tabs);
+  // The store hands back a string, because a fresh Set on every read would never settle.
+  const playing = new Set(useStore((s) => playingHatches(s).map((p) => p.tab.id).join(' ')).split(' '));
   const [renaming, setRenaming] = useState<string | null>(null);
   const saved = useStore((s) => s.savedCanvases);
   const pinned = new Set(saved.map((c) => c.id));
@@ -140,6 +143,11 @@ function CanvasList({ current }: { current: string }) {
               </button>
             )}
             {working[t.id] && <span className="working-dot" role="img" aria-label="An agent is working in this canvas" />}
+            {playing.has(t.id) && (
+              <span className="row-playing" role="img" aria-label="A page on this canvas plays sound" title="A page on this canvas plays sound. Open the canvas to find it in the Hatches list." data-testid="canvas-playing">
+                <SoundIcon size={12} />
+              </span>
+            )}
             <span className="row-count" title={hatchCount(t.hatches.length)}>
               {t.hatches.length}
             </span>
@@ -202,6 +210,9 @@ function HatchList({ tab }: { tab: Tab }) {
               {hatchLabel(h)}
             </button>
             {working[h.id] && <span className="working-dot" role="img" aria-label="An agent is working in this Hatch" />}
+            <span className="row-sound">
+              <SoundButton hatch={h} size={12} testId={`row-sound-${h.id}`} />
+            </span>
             <span className="row-count">{h.template === 'fit' ? 'Fit' : h.width}</span>
             <button className="row-action" aria-label={`Duplicate ${hatchLabel(h)}`} title="Duplicate this Hatch" data-detail="Opens the same page beside it at the same size. Cmd-drag a title does the same." data-keys="⌘D" onClick={() => actions.duplicateHatch(h.id)} data-testid={`duplicate-${h.id}`}>
               <DuplicateIcon size={12} />

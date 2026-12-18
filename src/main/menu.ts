@@ -58,6 +58,7 @@ export function buildMenu(getWindow: () => BrowserWindow | null): void {
         item('Forward', 'CmdOrCtrl+]', 'forward'),
         item('Previous Hatch', 'Alt+CmdOrCtrl+Left', 'previous-hatch'),
         item('Next Hatch', 'Alt+CmdOrCtrl+Right', 'next-hatch'),
+        item('Mute or Unmute Every Page', 'CmdOrCtrl+Shift+M', 'mute-all'),
         { type: 'separator' },
         item('Zoom Canvas In', 'CmdOrCtrl+=', 'zoom-in'),
         item('Zoom Canvas Out', 'CmdOrCtrl+-', 'zoom-out'),

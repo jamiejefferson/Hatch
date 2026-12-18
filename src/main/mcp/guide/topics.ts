@@ -25,7 +25,7 @@ Rules that save you time:
 
 The user may have pinned comments for you: list_comments shows them.
 
-More: get_guide with topic jev, agent-view, hatches, projects, comments, timing, design or safety.`;
+More: get_guide with topic jev, agent-view, hatches, projects, comments, effects, timing, design or safety.`;
 
 const jev = `# Handing a goal to Jev
 
@@ -166,5 +166,18 @@ const safety = `# Safety
 - A JavaScript dialog blocks its page. Every page tool then returns an error that quotes the dialog. Answer it with handle_dialog. The user can answer it in Hatch too.
 - Hatch never gives you a password. list_credentials shows the site and username of each saved sign-in. fill_credentials makes Hatch fill the form on your current page. Hatch may ask the user first, and the call waits for their answer. You receive "filled" or "failed". After a fill Hatch hides field values from you and blocks evaluate until the page navigates. Hatch leaves the form unsubmitted, so click its button yourself.`;
 
-export const GUIDE: Record<string, string> = { start, jev, 'agent-view': agentView, hatches, projects, comments, timing, design, safety };
+const effects = `# Effects: dials the user tunes
+
+An effect is a set of dials for the page you build. Each dial writes one CSS custom property on the page root, the page changes live, and the user tunes the dials in the Hatch tab. When the look is right the user presses Send, and the settled values reach you.
+
+1. Build every design value the user may want to tune as a token with a fallback: color: var(--ink, #1f1f1f); transition-duration: var(--motion-unit, 180ms). A page that reads no tokens cannot be tuned.
+2. Call list_effects first. An effect that fits goes on the page with apply_effect.
+3. Otherwise call create_effect with ten to fifteen dials an art director would reach for. Group them: Motion, Typography, Space, Shape, Colour, Component:<name>, and Theme for the dials that make this design its own. Theme lists first. Each dial has a type: range (with range.min, range.max, range.step, range.default and a unit such as px or ms), colour (a #rrggbb default), toggle (writes 1 or 0) or select (options, each a CSS value).
+4. The reply names any token the page does not read yet. Use it in the page's CSS in the same turn, and the dial takes hold.
+5. The user's Send puts a note in your inbox when you work in an IDEalize chat, and rides on your next Hatch reply otherwise. It lists every token and value. Apply exactly those values, change nothing else, and record the effect's id.
+
+get_effect reads an effect's dials and the values they hold on your Hatch now, which the user may have moved without sending. You cannot send an effect: Send is the user's alone.
+A project that keeps its dials in tweaks.json at its root, as the tweak harness does, offers them in the Hatch tab with no tool call.`;
+
+export const GUIDE: Record<string, string> = { start, jev, 'agent-view': agentView, hatches, projects, comments, effects, timing, design, safety };
 export const TOPICS = Object.keys(GUIDE);

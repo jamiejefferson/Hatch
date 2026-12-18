@@ -1,14 +1,14 @@
-import { BackIcon, CloseIcon, FeedbackIcon, ForwardIcon, JumpBackIcon, JumpForwardIcon, LeftColumnIcon, PlusIcon, ReleaseIcon, SettingsIcon } from '../icons';
-import { actions, activeTab, fitHatch, loadStateOf, selectedHatch, tabLabel, useStore } from '../state/store';
+import { BackIcon, CheckIcon, ChevronDownIcon, CloseIcon, FeedbackIcon, FitIcon, ForwardIcon, LeftColumnIcon, MutedIcon, PlusIcon, ReleaseIcon, SettingsIcon, SoundIcon } from '../icons';
+import { actions, activeTab, fitHatch, hatchLabel, loadStateOf, playingHatches, selectedHatch, tabLabel, useStore } from '../state/store';
 import type { Hatch } from '@shared/types';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pages } from '../canvas/webviews';
 import { SoundButton } from '../canvas/HatchOverlay';
 import { TitleAddress } from '../canvas/TitleAddress';
 
 /**
- * One row: the left column's switch, the selected Hatch's page history, the jumps between Hatches, the canvas the user is on,
- * then Feedback and Settings, each of which opens the sidebar and closes it on a second press.
+ * One row: the left column's switch, the selected Hatch's page history, the canvas and the Hatch it shows (a menu of the canvas's Hatches),
+ * the three controls that act on Hatches (new, Fit to view, close), then the mute, Feedback and Settings.
  */
 export function TopStrip() {
   const tab = useStore(activeTab);
@@ -19,8 +19,6 @@ export function TopStrip() {
   const hatch = useStore(selectedHatch);
   const load = useStore((s) => (hatch ? loadStateOf(s, hatch.id) : null));
   const fit = fitHatch(tab);
-  const count = tab.hatches.length;
-  const place = hatch ? tab.hatches.findIndex((h) => h.id === hatch.id) + 1 : 0;
   const id = hatch?.id;
   const settings = sidebarOpen && panel === 'settings';
   const feedback = sidebarOpen && panel === 'feedback';
@@ -40,24 +38,23 @@ export function TopStrip() {
       </div>
       <div className="strip-title" onContextMenu={(e) => actions.openContextMenu(e, tab.id, fit?.id ?? null)}>
         <strong data-testid="canvas-title">{label}</strong>
-        {fit ? <FitBar hatch={fit} /> : <span className="strip-count" data-testid="strip-count">{place ? `Hatch ${place} of ${count}` : `${count} ${count === 1 ? 'Hatch' : 'Hatches'}`}</span>}
+        <span className="strip-sep" aria-hidden="true">/</span>
+        <HatchPicker hatches={tab.hatches} hatch={hatch} />
+        {fit && <SoundButton hatch={fit} />}
       </div>
-      {/* The jumps sit to the right of the title. In Fit to view a plus between them opens a new Hatch in Fit to view, then the frame's own two controls follow. */}
       <div className="strip-nav" role="group" aria-label="Hatches">
-        <button className="round nav" aria-label="Previous Hatch" title="Previous Hatch" data-detail="Selects the Hatch before this one and brings it into view." data-keys="⌥⌘←" disabled={count === 0} onClick={() => actions.jumpHatch(-1)} data-testid="hatch-previous">
-          <JumpBackIcon />
+        <button className="round nav" aria-label="New Hatch" title="New Hatch" data-detail={fit ? 'Opens a page in a new Hatch, filling the view.' : 'Opens a page in a new Hatch on this canvas.'} data-keys="⌘N" onClick={actions.requestNewHatch} data-testid="strip-new-hatch">
+          <PlusIcon size={14} />
         </button>
-        {fit && (
-          <button className="round nav" aria-label="New Hatch" title="New Hatch" data-detail="Opens a page in a new Hatch, filling the view." data-keys="⌘N" onClick={actions.requestNewHatch} data-testid="fit-new-hatch">
-            <PlusIcon size={14} />
-          </button>
-        )}
-        <button className="round nav" aria-label="Next Hatch" title="Next Hatch" data-detail="Selects the Hatch after this one and brings it into view." data-keys="⌥⌘→" disabled={count === 0} onClick={() => actions.jumpHatch(1)} data-testid="hatch-next">
-          <JumpForwardIcon />
+        <button className="round nav" aria-label={fit ? 'Leave Fit to view' : 'Fit to view'} title={fit ? 'Leave Fit to view' : 'Fit to view'} data-detail={fit ? 'Puts this Hatch back on the canvas at its own size.' : 'Fills the canvas with the selected Hatch.'} data-keys={fit ? '⌘F Esc' : '⌘F'} aria-pressed={!!fit} disabled={!hatch} onClick={() => hatch && actions.toggleFit(hatch.id)} data-testid={fit ? 'leave-fit' : 'strip-fit'}>
+          {fit ? <ReleaseIcon size={14} /> : <FitIcon size={14} />}
+        </button>
+        <button className="round nav" aria-label="Close this Hatch" title="Close this Hatch" data-detail="Closes the selected Hatch. Reopen it with ⇧⌘T." data-keys="⌘W" disabled={!hatch} onClick={() => hatch && actions.closeHatch(hatch.id)} data-testid="strip-close">
+          <CloseIcon size={12} />
         </button>
       </div>
-      {fit && <FitControls hatch={fit} />}
       <div className="strip-space" />
+      <MuteAll />
       <button className={`round quiet${feedback ? ' current' : ''}`} aria-label={feedback ? 'Close feedback' : 'Send feedback'} title={feedback ? 'Close feedback' : 'Send feedback'} data-detail="Tells the people who make Hatch what works and what does not, with a picture of the window." aria-pressed={feedback} onClick={() => actions.togglePanel('feedback')} data-testid="panel-feedback">
         <FeedbackIcon />
       </button>
@@ -68,27 +65,118 @@ export function TopStrip() {
   );
 }
 
-/** In Fit to view the Hatch's title sits in the strip, so the page takes the whole canvas. */
-function FitBar({ hatch }: { hatch: Hatch }) {
+/**
+ * The selected Hatch's name with a marker that opens a menu of the canvas's Hatches. A pick selects that Hatch and brings it into view,
+ * or swaps it in Fit to view. The menu also turns the name into the page's link.
+ */
+function HatchPicker({ hatches, hatch }: { hatches: Hatch[]; hatch: Hatch | null }) {
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState({ left: 0, top: 0 });
+
+  useLayoutEffect(() => {
+    if (!open || !button.current) return;
+    const box = button.current.getBoundingClientRect();
+    setSpot({ left: box.left, top: box.bottom + 6 });
+    (menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu.current?.querySelector('button'))?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (): void => setOpen(false);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  // A Hatch that closes or changes takes an open link field with it.
+  useEffect(() => setEditing(false), [hatch?.id]);
+
+  if (editing && hatch) return <TitleAddress hatch={hatch} editing onDone={() => setEditing(false)} />;
+
+  const count = hatches.length;
+  const place = hatch ? hatches.findIndex((h) => h.id === hatch.id) + 1 : 0;
+  const name = hatch ? hatchLabel(hatch) : count === 0 ? 'No Hatches yet' : `${count} ${count === 1 ? 'Hatch' : 'Hatches'}`;
+  const pick = (run: () => void) => (): void => {
+    setOpen(false);
+    run();
+  };
+  const onKey = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
   return (
-    <div className="fit-bar" data-testid={`header-${hatch.id}`}>
-      <TitleAddress hatch={hatch} editing={editing} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} />
-      <SoundButton hatch={hatch} />
-    </div>
+    <>
+      <button
+        ref={button}
+        className="hatch-picker"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={hatch ? `${name}, Hatch ${place} of ${count}. Choose another Hatch` : `${name}. Choose a Hatch`}
+        title={hatch ? `Hatch ${place} of ${count}` : 'Choose a Hatch'}
+        data-detail="Lists the Hatches on this canvas. ⌥⌘← and ⌥⌘→ step through them."
+        disabled={count === 0}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="hatch-picker"
+      >
+        <span data-testid="hatch-picker-name">{name}</span>
+        <ChevronDownIcon size={12} />
+      </button>
+      {open && (
+        <div className="menu-scrim" onPointerDown={() => setOpen(false)} onContextMenu={(e) => e.preventDefault()}>
+          <div ref={menu} className="menu hatch-menu" role="menu" aria-label="Hatches on this canvas" style={spot} onPointerDown={(e) => e.stopPropagation()} onKeyDown={onKey} data-testid="hatch-menu">
+            {hatches.map((h) => (
+              <button key={h.id} role="menuitemradio" aria-checked={h.id === hatch?.id} onClick={pick(() => actions.goToHatch(h.id))} data-testid={`hatch-menu-${h.id}`}>
+                <span className="hatch-menu-name">{hatchLabel(h)}</span>
+                {h.id === hatch?.id && <CheckIcon size={14} />}
+              </button>
+            ))}
+            {hatch && (
+              <>
+                <hr />
+                <button role="menuitem" onClick={pick(() => setEditing(true))} data-testid="hatch-menu-link">
+                  Change this page's link…
+                </button>
+              </>
+            )}
+            <p className="menu-hint">⌥⌘← and ⌥⌘→ step through the Hatches.</p>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
-/** The frame's two controls, after the jumps. */
-function FitControls({ hatch }: { hatch: Hatch }) {
+/**
+ * A speaker that mutes every page on every canvas at once. It shows while any page has played sound, and while the mute is on,
+ * and its tooltip names the pages playing, so the user can find them in the Hatches list.
+ */
+function MuteAll() {
+  const all = useStore((s) => s.workspace.muteAll === true);
+  const heard = useStore((s) => Object.keys(s.audible).length > 0);
+  const playing = useStore((s) => playingHatches(s).map(({ tab, hatch }) => `${hatchLabel(hatch)} (${tabLabel(s, tab)})`).join(', '));
+  if (!all && !heard) return null;
+  const label = all ? 'Let every page play sound' : 'Mute every page';
+  const detail = all ? 'Every page on every canvas is muted. A Hatch you muted on its own stays muted.' : playing ? `Playing now: ${playing}.` : 'Mutes every page on every canvas at once.';
   return (
-    <div className="strip-nav" role="group" aria-label="This Hatch">
-      <button className="round small quiet" aria-label="Leave Fit to view" title="Leave Fit to view" data-detail="Puts this Hatch back on the canvas at its own size." data-keys="⌘F Esc" onClick={() => actions.toggleFit(hatch.id)} data-testid="leave-fit">
-        <ReleaseIcon size={14} />
-      </button>
-      <button className="round small quiet" aria-label="Close this Hatch" title="Close this Hatch" data-detail="Closes the page. Reopen it with ⇧⌘T." data-keys="⌘W" onClick={() => actions.closeHatch(hatch.id)} data-testid={`bar-close-${hatch.id}`}>
-        <CloseIcon size={12} />
-      </button>
-    </div>
+    <button className={`round quiet sound${all ? ' muted' : ''}`} aria-label={label} title={label} data-detail={detail} data-keys="⇧⌘M" aria-pressed={all} onClick={actions.toggleMuteAll} data-testid="mute-all">
+      {all ? <MutedIcon /> : <SoundIcon />}
+    </button>
   );
 }

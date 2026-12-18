@@ -14,25 +14,21 @@ const pressMenu = (app: ElectronApplication, label: string) =>
     return item.accelerator;
   }, label);
 
-test('the jumps sit right of the title, and in Fit to view a plus between them opens a Hatch that fills the view', async () => {
+test('the strip reads back and forward, the canvas, the Hatch menu, then new, Fit to view and close, and in Fit to view the plus opens a Hatch that fills the view', async () => {
   const site = await serveSite();
   const { app, win } = await launch(freshHome());
   try {
     await openHatch(win, `${site.url}/index.html`);
     await openHatch(win, `${site.url}/docs.html`);
-    // The title comes before the jumps in the strip.
     const order = await stripOrder(win);
-    expect(order.indexOf('canvas-title')).toBeLessThan(order.indexOf('hatch-previous'));
-    expect(order.indexOf('tool-forward')).toBeLessThan(order.indexOf('canvas-title'));
-    await expect(win.getByTestId('fit-new-hatch')).toHaveCount(0);
+    const at = (id: string) => order.indexOf(id);
+    expect([at('tool-forward') < at('canvas-title'), at('canvas-title') < at('hatch-picker'), at('hatch-picker') < at('strip-new-hatch'), at('strip-new-hatch') < at('strip-fit'), at('strip-fit') < at('strip-close')]).toEqual([true, true, true, true, true]);
 
     expect(await pressMenu(app, 'Fit Hatch to View')).toBe('CmdOrCtrl+F');
     await expect(win.getByTestId('zoom-level')).toHaveText('Fit');
-    const fitOrder = await stripOrder(win);
-    const at = (id: string) => fitOrder.indexOf(id);
-    expect([at('hatch-previous') < at('fit-new-hatch'), at('fit-new-hatch') < at('hatch-next'), at('hatch-next') < at('leave-fit')]).toEqual([true, true, true]);
+    await expect(win.getByTestId('leave-fit')).toHaveAttribute('aria-pressed', 'true');
 
-    await win.getByTestId('fit-new-hatch').click();
+    await win.getByTestId('strip-new-hatch').click();
     await win.getByTestId('new-hatch-url').fill(`${site.url}/contact.html`);
     await win.getByTestId('new-hatch-url').press('Enter');
     await expect.poll(async () => (await workspace(win)).tabs[0]!.hatches.map((h) => h.template)).toEqual(['desktop', 'desktop', 'fit']);

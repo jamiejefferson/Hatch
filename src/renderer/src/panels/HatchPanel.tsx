@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { changedTokens, type Effect } from '@shared/effects';
+import { EffectsMixer } from './EffectsMixer';
 import { DEVICE_TEMPLATES } from '@shared/templates';
 import { pages } from '../canvas/webviews';
 import { folderName } from '@shared/project-canvas';
-import { CheckIcon, CopyIcon, DesktopIcon, FolderIcon, LaptopIcon, MobileIcon, SaveLinkIcon, TabletLandscapeIcon, TabletPortraitIcon } from '../icons';
+import { CheckIcon, ChevronIcon, MinusIcon, PlusIcon, CopyIcon, DesktopIcon, FolderIcon, LaptopIcon, MobileIcon, SaveLinkIcon, TabletLandscapeIcon, TabletPortraitIcon } from '../icons';
 import { actions, displayAddress, effectiveSize, hatchLabel, resolveAddress, selectedHatch, tabLabel, useStore } from '../state/store';
 import type { Hatch } from '@shared/types';
 
@@ -11,11 +13,10 @@ const DEVICE_ICONS: Record<string, (p: { size?: number }) => React.ReactElement>
 /** The selected Hatch's title, link and size. Page tools sit in the toolbar and comments in their own tab. */
 export function HatchPanel() {
   const hatch = useStore(selectedHatch);
-  return hatch ? (
-    <SelectedHatch hatch={hatch} />
-  ) : (
-    <CanvasSettings />
-  );
+  // An open mixer takes the tab's place while its Hatch stays selected and the effect stays on it.
+  const mixing = useStore((s) => (hatch && s.mixer?.hatchId === hatch.id && hatch.effects?.some((e) => e.id === s.mixer?.effectId) ? (s.effects.find((e) => e.id === s.mixer?.effectId) ?? null) : null));
+  if (hatch && mixing) return <EffectsMixer hatch={hatch} effect={mixing} />;
+  return hatch ? <SelectedHatch hatch={hatch} /> : <CanvasSettings />;
 }
 
 /** With no Hatch selected, the sidebar speaks for the canvas: its name and the project folder an agent working there uses it for. */
@@ -97,6 +98,8 @@ function SelectedHatch({ hatch }: { hatch: Hatch }) {
         </div>
       </section>
 
+      <EffectsSection hatch={hatch} />
+
       {grabbed && (
         <section>
           <h2>Grab for Paper</h2>
@@ -106,6 +109,76 @@ function SelectedHatch({ hatch }: { hatch: Hatch }) {
         </section>
       )}
     </>
+  );
+}
+
+/** The effects on this page, each naming its agent, and the way to add one. The dials open in the mixer, which takes this tab's place. */
+function EffectsSection({ hatch }: { hatch: Hatch }) {
+  const library = useStore((s) => s.effects);
+  const folder = useStore((s) => s.workspace.tabs.find((t) => t.hatches.some((h) => h.id === hatch.id))?.folder ?? null);
+  const [adding, setAdding] = useState(false);
+  const [project, setProject] = useState<Effect | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const on = (hatch.effects ?? []).map((applied) => ({ applied, effect: library.find((e) => e.id === applied.id) })).filter((x): x is { applied: typeof x.applied; effect: Effect } => !!x.effect);
+  const others = library.filter((e) => !on.some((x) => x.effect.id === e.id));
+
+  // The page's project may keep its own dials in tweaks.json, which the menu offers first.
+  useEffect(() => {
+    if (!adding) return;
+    let live = true;
+    void window.hatch.projectEffect(hatch.url, folder).then((found) => live && setProject(found));
+    menu.current?.querySelector('button')?.focus();
+    return () => {
+      live = false;
+    };
+  }, [adding, hatch.url, folder]);
+  const offerProject = project && !on.some((x) => x.effect.id === project.id);
+
+  return (
+    <section data-testid="effects-section">
+      <h2>Effects</h2>
+      {on.length > 0 && (
+        <ul className="effect-rows">
+          {on.map(({ applied, effect }) => (
+            <li key={effect.id} className="effect-row">
+              <button className="effect-open" onClick={() => actions.openMixer(hatch.id, effect.id)} data-testid={`effect-row-${effect.id}`}>
+                <span className="effect-text">
+                  <span className="effect-name">
+                    {effect.name}
+                    {changedTokens(effect, applied.values).length > 0 && <span className="changed-dot" role="img" aria-label="Changed since it was last sent" />}
+                  </span>
+                  <span className="effect-agent">{effect.owner ? `${effect.owner.label} · Connected` : 'No agent'}</span>
+                </span>
+                <ChevronIcon size={12} />
+              </button>
+              <button className="round small quiet" aria-label={`Take ${effect.name} off this page`} title="Take the effect off this page" onClick={() => actions.removeEffect(hatch.id, effect.id)} data-testid={`effect-remove-${effect.id}`}>
+                <MinusIcon size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="text-button left add-effect" aria-expanded={adding} onClick={() => setAdding((a) => !a)} data-testid="add-effect">
+        <PlusIcon size={12} /> Add an effect tuner…
+      </button>
+      {adding && (
+        <div ref={menu} className="effect-menu" role="menu" aria-label="Effects to add" onKeyDown={(e) => e.key === 'Escape' && setAdding(false)} data-testid="effect-menu">
+          {offerProject && (
+            <button role="menuitem" onClick={() => (setAdding(false), void actions.addProjectEffect(hatch.id))} data-testid="add-project-effect">
+              <span className="effect-name">{project.name}</span>
+              <span className="effect-agent">From the project’s tweaks.json, {project.params.length} dials</span>
+            </button>
+          )}
+          {others.map((e) => (
+            <button key={e.id} role="menuitem" onClick={() => (setAdding(false), actions.addEffect(hatch.id, e.id), actions.openMixer(hatch.id, e.id))} data-testid={`add-effect-${e.id}`}>
+              <span className="effect-name">{e.name}</span>
+              <span className="effect-agent">{[e.owner?.label, `${e.params.length} dials`].filter(Boolean).join(' · ')}</span>
+            </button>
+          ))}
+          {!offerProject && others.length === 0 && <p className="hint">The library holds no other effects. Ask your agent for one: it makes a set of dials for the page it builds.</p>}
+        </div>
+      )}
+    </section>
   );
 }
 

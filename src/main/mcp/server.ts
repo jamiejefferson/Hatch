@@ -10,6 +10,7 @@ import { HatchError } from '../cdp/session';
 import { canAsk } from '../jev/client';
 import { BRIEFING_HEAD, briefing } from './guide/brief';
 import { noteWorkFolder } from '../project-canvas';
+import { credentialOf, takeWaiting, type ChatCredential } from '../effects/idealize';
 import { TOOLS } from './tools';
 import type { Tool, ToolContext } from './tools/types';
 
@@ -21,11 +22,11 @@ const INSTRUCTIONS = briefing('unknown');
  */
 const BRIEF_AGAIN_MS = 30 * 60_000;
 
-async function runTool(tool: Tool, args: Record<string, unknown>, agent: Agent, progress: (message: string) => void) {
+async function runTool(tool: Tool, args: Record<string, unknown>, agent: Agent, progress: (message: string) => void, chat: ChatCredential | null) {
   const intent = typeof args.intent === 'string' ? args.intent : '';
   const entry = begin({ agent: agent.id, tool: tool.name, summary: tool.summary ? tool.summary(args) : tool.name, intent, tabId: agent.tabId, hatchId: agent.hatchId });
   const where: { tabId: string | null; hatchId: string | null } = { tabId: agent.tabId, hatchId: agent.hatchId };
-  const ctx: ToolContext = { agent, progress, at: (tabId, hatchId) => Object.assign(where, { tabId, hatchId }) };
+  const ctx: ToolContext = { agent, chat, progress, at: (tabId, hatchId) => Object.assign(where, { tabId, hatchId }) };
   // An agent's first call carries the briefing, whichever tool it is, so an agent app that hides the server's instructions still briefs its model.
   // Hatch remembers it by the agent's name, so a new connection under the same name is not briefed again.
   const brief = Date.now() - agent.lastCall > BRIEF_AGAIN_MS;
@@ -33,7 +34,10 @@ async function runTool(tool: Tool, args: Record<string, unknown>, agent: Agent, 
   try {
     const result = await tool.run(args, ctx);
     const said = typeof result === 'string' ? result : result.text;
-    const text = brief && tool.name !== 'finish_working' ? `${said}\n\n${BRIEFING_HEAD}\n${briefing((await canAsk()) ? 'on' : 'off')}` : said;
+    // Values the user sent from an effect's mixer, which found no way into the agent's inbox, ride on its next reply.
+    const sent = takeWaiting(agent.id, chat?.session ?? null);
+    const withSent = sent.length ? `${said}\n\n${sent.join('\n\n')}` : said;
+    const text = brief && tool.name !== 'finish_working' ? `${withSent}\n\n${BRIEFING_HEAD}\n${briefing((await canAsk()) ? 'on' : 'off')}` : withSent;
     end(entry, { ...where, note: said.split('\n')[0]?.slice(0, 200), detail: typeof result === 'string' ? undefined : result.activity });
     const content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] = [];
     // Some agent apps drop image content, so the text always carries the saved file's path as well.
@@ -49,7 +53,7 @@ async function runTool(tool: Tool, args: Record<string, unknown>, agent: Agent, 
   }
 }
 
-function buildServer(agentId: string, folder: string | null): McpServer {
+function buildServer(agentId: string, folder: string | null, chat: ChatCredential | null): McpServer {
   const server = new McpServer({ name: 'hatch', title: 'Hatch', version: app.getVersion() }, { instructions: INSTRUCTIONS });
   for (const tool of TOOLS) {
     server.registerTool(
@@ -69,7 +73,7 @@ function buildServer(agentId: string, folder: string | null): McpServer {
           agent.folder = folder;
           void noteWorkFolder(folder);
         }
-        return runTool(tool, args as Record<string, unknown>, agent, progress);
+        return runTool(tool, args as Record<string, unknown>, agent, progress, chat);
       },
     );
   }
@@ -83,7 +87,7 @@ export interface McpEndpoint {
 
 /** The SDK builds one server per request and keeps no sessions, so a Hatch restart leaves nothing stale for a connected agent. */
 export function createEndpoint(): McpEndpoint {
-  const handler = createMcpHandler((request) => buildServer(identify(request.requestInfo), folderOf(request.requestInfo)), { onerror: (e) => console.error('[mcp]', e.message) });
+  const handler = createMcpHandler((request) => buildServer(identify(request.requestInfo), folderOf(request.requestInfo), credentialOf(request.requestInfo)), { onerror: (e) => console.error('[mcp]', e.message) });
   const node = toNodeHandler(handler);
   return { handle: (req, res) => void node(req, res), close: () => handler.close() };
 }

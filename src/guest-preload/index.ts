@@ -4,6 +4,7 @@ import type { Anchor } from '@shared/comments';
 import { describeElement, resolveAnchor } from './anchors';
 import { serialiseForPaper, cssBlockOf } from './grab';
 import { SwipeTracker } from '@shared/swipe';
+import { tokensIn } from '@shared/effects';
 
 // Hatch answers every alert, confirm and prompt itself. Electron throws on prompt(), and it settles alert and confirm
 // on its own when the window sits in the background, which is where Hatch usually sits while an agent works.
@@ -131,6 +132,8 @@ ipcRenderer.on('hatch:ask', (_e, requestId: string, kind: string, payload: unkno
       el?.setAttribute('data-hatch-found', id);
       return { id, found: !!el };
     });
+  } else if (kind === 'tokens-read') {
+    answer = tokensRead();
   } else if (kind === 'unmark') {
     document.querySelectorAll('[data-hatch-found]').forEach((el) => el.removeAttribute('data-hatch-found'));
   }
@@ -144,3 +147,31 @@ window.addEventListener('DOMContentLoaded', () => {
   new MutationObserver(queueRects).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   if (tracked.length) sendRects();
 });
+
+// ---- Effects. The interface sends the custom properties a Hatch's effects write, and this script sets them on the page's root.
+// It sends them again after every load, because a navigation starts a fresh document.
+
+let applied: string[] = [];
+ipcRenderer.on('hatch:effects', (_e, vars: Record<string, string>) => {
+  const root = document.documentElement;
+  if (!root) return;
+  for (const token of applied) if (!(token in vars)) root.style.removeProperty(token);
+  for (const [token, value] of Object.entries(vars)) root.style.setProperty(token, value);
+  applied = Object.keys(vars);
+  ipcRenderer.sendToHost('hatch:tokens', tokensRead());
+});
+
+/** The custom properties the page reads with var(), in its own stylesheets, its style elements and its inline styles. A sheet from another origin cannot be read and counts for nothing. */
+function tokensRead(): string[] {
+  const found = new Set<string>();
+  for (const sheet of [...document.styleSheets]) {
+    try {
+      for (const rule of [...sheet.cssRules]) tokensIn(rule.cssText, found);
+    } catch {
+      // A stylesheet from another origin keeps its rules to itself.
+    }
+  }
+  document.querySelectorAll('[style*="var("]').forEach((el) => tokensIn(el.getAttribute('style') ?? '', found));
+  return [...found].slice(0, 2000);
+}
+window.addEventListener('load', () => ipcRenderer.sendToHost('hatch:tokens', tokensRead()));

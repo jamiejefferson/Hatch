@@ -31,6 +31,11 @@ import { syncWatchers } from './servers/watch';
 import { cleanFolder, linksFile, setFolders } from './store/folders';
 import { hasKey, keyHint, keyProvider, setKey, testKey } from './jev/client';
 import { suggest } from './search';
+import { cleanValue, connectMessage, sendMessage, type ChatOption } from '@shared/effects';
+import type { EffectValue } from '@shared/types';
+import { deliver, listChats } from './effects/idealize';
+import { projectEffect } from './effects/project';
+import { effectsStore, putEffect, updateEffects } from './effects/store';
 import { canvasesStore, linksStore, settingsStore, workspaceStore } from './store/stores';
 
 export function registerIpc(): void {
@@ -131,6 +136,49 @@ export function registerIpc(): void {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   };
+  ipcMain.handle('effects:list', () => effectsStore.read());
+  ipcMain.handle('effects:project', (_e, url: string, folder: string | null) => projectEffect(String(url), typeof folder === 'string' ? folder : null));
+  ipcMain.handle(
+    'effects:add-project',
+    safely(async (url: string, folder: string | null) => {
+      const effect = await projectEffect(String(url), typeof folder === 'string' ? folder : null);
+      if (!effect) throw new Error('This page’s project has no tweaks.json, or the file holds no dials.');
+      // The file is the project's own record, so the library copy keeps the owner and send date it already had.
+      const kept = (await effectsStore.read()).find((e) => e.id === effect.id);
+      await putEffect({ ...effect, ...(kept?.owner ? { owner: kept.owner } : {}), ...(kept?.sentAt ? { sentAt: kept.sentAt } : {}) });
+      return effect.id;
+    }),
+  );
+  // Send is the user's alone: no agent tool reaches it. The values settle in the library, then go to the agent that made the effect.
+  ipcMain.handle(
+    'effects:send',
+    safely(async (send: { effectId: string; values: Record<string, EffectValue>; page: { title: string; url: string } }) => {
+      const effect = (await effectsStore.read()).find((e) => e.id === send.effectId);
+      if (!effect) throw new Error('That effect has left the library.');
+      if (!effect.owner) throw new Error('No agent is connected to this effect, so there is nobody to send it to.');
+      const settled = { ...effect, params: effect.params.map((p) => ({ ...p, settled: cleanValue(p, send.values?.[p.token]) ?? p.settled ?? p.default })), sentAt: new Date().toISOString() };
+      await updateEffects((list) => list.map((e) => (e.id === settled.id ? settled : e)));
+      const via = await deliver(effect.owner, sendMessage(settled, {}, { title: String(send.page?.title ?? ''), url: String(send.page?.url ?? '') }));
+      return { via, to: effect.owner.label };
+    }),
+  );
+
+  // Connect Agent: the user names any IDEalize chat, which becomes the effect's owner and hears what it is now tuning.
+  ipcMain.handle('effects:chats', safely(() => listChats()));
+  ipcMain.handle(
+    'effects:connect',
+    safely(async (connect: { effectId: string; chat: ChatOption; page: { title: string; url: string } }) => {
+      const chat = (await listChats()).find((c) => c.id === connect.chat?.id);
+      if (!chat) throw new Error('That chat has closed in IDEalize. Choose another.');
+      const effect = (await effectsStore.read()).find((e) => e.id === connect.effectId);
+      if (!effect) throw new Error('That effect has left the library.');
+      const owner = { agent: chat.id, label: chat.label, chat: chat.id };
+      await updateEffects((list) => list.map((e) => (e.id === effect.id ? { ...e, owner } : e)));
+      const via = await deliver(owner, connectMessage(effect, { title: String(connect.page?.title ?? ''), url: String(connect.page?.url ?? '') }));
+      return { via, to: chat.label };
+    }),
+  );
+
   ipcMain.handle('projects:state', () => projectsState(true));
   ipcMain.handle('projects:pick', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
